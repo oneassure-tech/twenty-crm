@@ -57,7 +57,7 @@ export const WorkflowUserPromptModal = ({
     <ModalStatefulWrapper
       // The only way out is the Close button, which skips the step server-side.
       // Escape and a click on the backdrop would dismiss the modal without
-      // telling the server, so the next poll would reopen the same question.
+      // telling the server, so the next fetch would reopen the same question.
       modalInstanceId={WORKFLOW_USER_PROMPT_MODAL_ID}
       isClosable={false}
       shouldCloseModalOnClickOutsideOrEscape={false}

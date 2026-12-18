@@ -23,6 +23,7 @@ import { UserFormActionModule } from 'src/modules/workflow/workflow-executor/wor
 import { UserPromptActionModule } from 'src/modules/workflow/workflow-executor/workflow-actions/user-prompt/user-prompt-action.module';
 import { WorkflowExecutorWorkspaceService } from 'src/modules/workflow/workflow-executor/workspace-services/workflow-executor.workspace-service';
 import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow-run/workflow-run.module';
+import { WorkflowUserPromptNotifierModule } from 'src/modules/workflow/workflow-user-prompt-notifier/workflow-user-prompt-notifier.module';
 
 @Module({
   imports: [
@@ -47,6 +48,7 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
     MailSenderActionModule,
     CreateCalendarEventActionModule,
     MetricsModule,
+    WorkflowUserPromptNotifierModule,
   ],
   providers: [WorkflowExecutorWorkspaceService, WorkflowActionFactory],
   exports: [WorkflowExecutorWorkspaceService],

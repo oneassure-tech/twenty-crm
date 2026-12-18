@@ -24,6 +24,7 @@ import { shouldSkipStepExecution } from 'src/modules/workflow/workflow-executor/
 import { type WorkflowAction } from 'src/modules/workflow/workflow-executor/workflow-actions/types/workflow-action.type';
 import { WorkflowExecutorWorkspaceService } from 'src/modules/workflow/workflow-executor/workspace-services/workflow-executor.workspace-service';
 import { WorkflowRunWorkspaceService } from 'src/modules/workflow/workflow-runner/workflow-run/workflow-run.workspace-service';
+import { WorkflowUserPromptNotifierWorkspaceService } from 'src/modules/workflow/workflow-user-prompt-notifier/workflow-user-prompt-notifier.workspace-service';
 
 jest.mock(
   'src/modules/workflow/workflow-executor/utils/should-execute-step.util',
@@ -94,6 +95,10 @@ describe('WorkflowExecutorWorkspaceService', () => {
     add: jest.fn(),
   };
 
+  const mockWorkflowUserPromptNotifierWorkspaceService = {
+    notifyPromptPending: jest.fn(),
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
 
@@ -143,6 +148,10 @@ describe('WorkflowExecutorWorkspaceService', () => {
         {
           provide: MetricsService,
           useValue: mockMetricsService,
+        },
+        {
+          provide: WorkflowUserPromptNotifierWorkspaceService,
+          useValue: mockWorkflowUserPromptNotifierWorkspaceService,
         },
       ],
     }).compile();
@@ -360,6 +369,71 @@ describe('WorkflowExecutorWorkspaceService', () => {
       expect(workflowActionFactory.get).not.toHaveBeenCalledWith(
         WorkflowActionType.SEND_EMAIL,
       );
+
+      // A pending step that is not a question reaches nobody's browser.
+      expect(
+        mockWorkflowUserPromptNotifierWorkspaceService.notifyPromptPending,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should notify the person a question is addressed to once it is pending', async () => {
+      const userPromptStep = {
+        id: 'prompt-step',
+        type: WorkflowActionType.USER_PROMPT,
+        settings: {
+          errorHandlingOptions: {
+            continueOnFailure: { value: false },
+            retryOnFailure: { value: false },
+          },
+        },
+        nextStepIds: [],
+      } as unknown as WorkflowAction;
+
+      const workflowRun = {
+        id: mockWorkflowRunId,
+        state: {
+          flow: { steps: [userPromptStep] },
+          stepInfos: {
+            trigger: { result: {}, status: StepStatus.SUCCESS },
+            'prompt-step': { status: StepStatus.NOT_STARTED },
+          },
+        },
+        workflowId: 'workflow-id',
+      };
+
+      mockWorkflowRunWorkspaceService.getWorkflowRunOrFail.mockReturnValueOnce(
+        workflowRun,
+      );
+      mockWorkflowExecutor.execute.mockResolvedValueOnce({
+        pendingEvent: true,
+      });
+
+      await service.executeFromSteps({
+        workflowRunId: mockWorkflowRunId,
+        stepIds: ['prompt-step'],
+        workspaceId: mockWorkspaceId,
+        shouldComputeWorkflowRunStatus: false,
+      });
+
+      expect(
+        mockWorkflowUserPromptNotifierWorkspaceService.notifyPromptPending,
+      ).toHaveBeenCalledWith({
+        workspaceId: mockWorkspaceId,
+        workflowRun,
+        stepId: 'prompt-step',
+      });
+
+      // The event must follow the pending write, or the browser's refetch
+      // could miss the question.
+      const lastStepInfoWriteOrder = Math.max(
+        ...mockWorkflowRunWorkspaceService.updateWorkflowRunStepInfo.mock
+          .invocationCallOrder,
+      );
+      const notifyOrder =
+        mockWorkflowUserPromptNotifierWorkspaceService.notifyPromptPending.mock
+          .invocationCallOrder[0];
+
+      expect(notifyOrder).toBeGreaterThan(lastStepInfoWriteOrder);
     });
 
     it('should not emit billing event for skipped steps', async () => {

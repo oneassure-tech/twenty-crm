@@ -12,8 +12,8 @@ type SkipUserPromptMutationResult = {
 };
 
 // Closing a question skips its step server-side. A purely client-side close
-// would not hold: the step stays pending, so the next poll would reopen the
-// same question.
+// would not hold: the step stays pending, so the next fetch (reload, login,
+// reconnect) would reopen the same question.
 export const useSkipUserPrompt = () => {
   const apolloCoreClient = useApolloCoreClient();
 
