@@ -13,6 +13,7 @@ import { WorkflowCommonModule } from 'src/modules/workflow/common/workflow-commo
 import { DeleteWorkflowRunsCommand } from 'src/modules/workflow/workflow-runner/workflow-run/command/delete-workflow-runs.command';
 import { WorkflowRunStepLogWorkspaceService } from 'src/modules/workflow/workflow-runner/workflow-run/workflow-run-step-log.workspace-service';
 import { WorkflowRunWorkspaceService } from 'src/modules/workflow/workflow-runner/workflow-run/workflow-run.workspace-service';
+import { WorkflowUserPromptNotifierModule } from 'src/modules/workflow/workflow-user-prompt-notifier/workflow-user-prompt-notifier.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { WorkflowRunWorkspaceService } from 'src/modules/workflow/workflow-runne
     MetricsModule,
     WorkspaceIteratorModule,
     FeatureFlagModule,
+    WorkflowUserPromptNotifierModule,
   ],
   providers: [
     WorkflowRunWorkspaceService,

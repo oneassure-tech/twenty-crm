@@ -22,7 +22,9 @@ import { isWorkflowUserFormAction } from 'src/modules/workflow/workflow-executor
 import { isWorkflowUserPromptAction } from 'src/modules/workflow/workflow-executor/workflow-actions/user-prompt/guards/is-workflow-user-prompt-action.guard';
 import { WorkflowRunWorkspaceService } from 'src/modules/workflow/workflow-runner/workflow-run/workflow-run.workspace-service';
 import { WorkflowRunnerWorkspaceService } from 'src/modules/workflow/workflow-runner/workspace-services/workflow-runner.workspace-service';
+import { WorkflowUserPromptNotifierWorkspaceService } from 'src/modules/workflow/workflow-user-prompt-notifier/workflow-user-prompt-notifier.workspace-service';
 import { WorkflowUserPromptAnswerWriterWorkspaceService } from 'src/modules/workflow/workflow-user-prompt/workflow-user-prompt-answer-writer.workspace-service';
+import { getUserPromptTargetWorkspaceMemberId } from 'src/modules/workflow/workflow-user-prompt/utils/get-user-prompt-target-workspace-member-id.util';
 import { isUserPromptStepRequired } from 'src/modules/workflow/workflow-user-prompt/utils/is-user-prompt-step-required.util';
 import { resolveUserFormAnswers } from 'src/modules/workflow/workflow-user-prompt/utils/resolve-user-form-answers.util';
 import { resolveUserPromptAnswer } from 'src/modules/workflow/workflow-user-prompt/utils/resolve-user-prompt-answer.util';
@@ -41,6 +43,7 @@ export class WorkflowUserPromptWorkspaceService {
     private readonly workflowRunnerWorkspaceService: WorkflowRunnerWorkspaceService,
     private readonly workflowUserPromptAnswerWriterWorkspaceService: WorkflowUserPromptAnswerWriterWorkspaceService,
     private readonly workflowCommonWorkspaceService: WorkflowCommonWorkspaceService,
+    private readonly workflowUserPromptNotifierWorkspaceService: WorkflowUserPromptNotifierWorkspaceService,
   ) {}
 
   async getPendingUserPrompts({
@@ -76,7 +79,8 @@ export class WorkflowUserPromptWorkspaceService {
 
     return runningWorkflowRuns.flatMap((workflowRun) => {
       if (
-        this.getTargetWorkspaceMemberId(workflowRun) !== workspaceMemberId ||
+        getUserPromptTargetWorkspaceMemberId(workflowRun) !==
+          workspaceMemberId ||
         !isDefined(workflowRun.state)
       ) {
         return [];
@@ -201,6 +205,10 @@ export class WorkflowUserPromptWorkspaceService {
       lastExecutedStepId: stepId,
     });
 
+    await this.workflowUserPromptNotifierWorkspaceService.notifyPromptsResolved(
+      { workspaceId, workflowRun },
+    );
+
     return updatedRecord;
   }
 
@@ -272,6 +280,10 @@ export class WorkflowUserPromptWorkspaceService {
       lastExecutedStepId: stepId,
     });
 
+    await this.workflowUserPromptNotifierWorkspaceService.notifyPromptsResolved(
+      { workspaceId, workflowRun },
+    );
+
     return updatedRecord;
   }
 
@@ -293,7 +305,7 @@ export class WorkflowUserPromptWorkspaceService {
     workflowRunId: string;
     stepId: string;
   }): Promise<SkippedUserPromptInfo> {
-    const { step } = await this.getPendingStepOrFail({
+    const { workflowRun, step } = await this.getPendingStepOrFail({
       workspaceId,
       workspaceMemberId,
       workflowRunId,
@@ -334,6 +346,10 @@ export class WorkflowUserPromptWorkspaceService {
       workflowRunId,
       lastExecutedStepId: stepId,
     });
+
+    await this.workflowUserPromptNotifierWorkspaceService.notifyPromptsResolved(
+      { workspaceId, workflowRun },
+    );
 
     return { success: true };
   }
@@ -380,7 +396,7 @@ export class WorkflowUserPromptWorkspaceService {
     }
 
     // The prompt is addressed to one person; never take an answer from anyone else.
-    if (this.getTargetWorkspaceMemberId(workflowRun) !== workspaceMemberId) {
+    if (getUserPromptTargetWorkspaceMemberId(workflowRun) !== workspaceMemberId) {
       throw new WorkflowVersionStepException(
         'User prompt is not addressed to this workspace member',
         WorkflowVersionStepExceptionCode.INVALID_REQUEST,
@@ -416,22 +432,6 @@ export class WorkflowUserPromptWorkspaceService {
         flatFieldMetadata.name,
         flatFieldMetadata.type,
       ]),
-    );
-  }
-
-  // A database-event run carries the acting member in its trigger payload; a
-  // manually started run carries it on the run itself.
-  private getTargetWorkspaceMemberId(
-    workflowRun: WorkflowRunWorkspaceEntity,
-  ): string | null {
-    const triggerResult = workflowRun.state?.stepInfos?.trigger?.result as
-      | { workspaceMemberId?: string }
-      | undefined;
-
-    return (
-      triggerResult?.workspaceMemberId ??
-      workflowRun.createdBy?.workspaceMemberId ??
-      null
     );
   }
 }

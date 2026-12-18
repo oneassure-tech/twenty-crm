@@ -24,6 +24,8 @@ import {
   WorkflowRunException,
   WorkflowRunExceptionCode,
 } from 'src/modules/workflow/workflow-runner/exceptions/workflow-run.exception';
+import { WorkflowUserPromptNotifierWorkspaceService } from 'src/modules/workflow/workflow-user-prompt-notifier/workflow-user-prompt-notifier.workspace-service';
+import { hasPendingUserPromptStep } from 'src/modules/workflow/workflow-user-prompt/utils/has-pending-user-prompt-step.util';
 
 @Injectable()
 export class WorkflowRunWorkspaceService {
@@ -32,6 +34,7 @@ export class WorkflowRunWorkspaceService {
     private readonly workflowCommonWorkspaceService: WorkflowCommonWorkspaceService,
     private readonly recordPositionService: RecordPositionService,
     private readonly metricsService: MetricsService,
+    private readonly workflowUserPromptNotifierWorkspaceService: WorkflowUserPromptNotifierWorkspaceService,
   ) {}
 
   async createWorkflowRun({
@@ -217,6 +220,17 @@ export class WorkflowRunWorkspaceService {
     };
 
     await this.updateWorkflowRun({ workflowRunId, workspaceId, partialUpdate });
+
+    // A run that ends while its question is still open (stopped, failed) takes
+    // the question with it; tell the person's open tabs to close the form.
+    if (hasPendingUserPromptStep(workflowRunToUpdate)) {
+      await this.workflowUserPromptNotifierWorkspaceService.notifyPromptsResolved(
+        {
+          workspaceId,
+          workflowRun: workflowRunToUpdate,
+        },
+      );
+    }
 
     const metricKey =
       status === WorkflowRunStatus.COMPLETED

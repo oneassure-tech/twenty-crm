@@ -47,9 +47,12 @@ import { isWorkflowIteratorAction } from 'src/modules/workflow/workflow-executor
 import { findEnclosingIteratorWithContinueOnFailure } from 'src/modules/workflow/workflow-executor/workflow-actions/iterator/utils/find-enclosing-iterator-with-continue-on-failure.util';
 import { getNextStepIdsForIterator } from 'src/modules/workflow/workflow-executor/workflow-actions/iterator/utils/get-next-step-ids-for-iterator.util';
 import { WorkflowAction } from 'src/modules/workflow/workflow-executor/workflow-actions/types/workflow-action.type';
+import { isWorkflowUserFormAction } from 'src/modules/workflow/workflow-executor/workflow-actions/user-form/guards/is-workflow-user-form-action.guard';
+import { isWorkflowUserPromptAction } from 'src/modules/workflow/workflow-executor/workflow-actions/user-prompt/guards/is-workflow-user-prompt-action.guard';
 import { RUN_WORKFLOW_JOB_NAME } from 'src/modules/workflow/workflow-runner/constants/run-workflow-job-name';
 import { type RunWorkflowJobData } from 'src/modules/workflow/workflow-runner/types/run-workflow-job-data.type';
 import { WorkflowRunWorkspaceService } from 'src/modules/workflow/workflow-runner/workflow-run/workflow-run.workspace-service';
+import { WorkflowUserPromptNotifierWorkspaceService } from 'src/modules/workflow/workflow-user-prompt-notifier/workflow-user-prompt-notifier.workspace-service';
 
 const MAX_EXECUTED_STEPS_COUNT = 20;
 
@@ -66,6 +69,7 @@ export class WorkflowExecutorWorkspaceService {
     private readonly metricsService: MetricsService,
     @InjectMessageQueue(MessageQueue.workflowQueue)
     private readonly messageQueueService: MessageQueueService,
+    private readonly workflowUserPromptNotifierWorkspaceService: WorkflowUserPromptNotifierWorkspaceService,
   ) {}
 
   async executeFromSteps({
@@ -193,6 +197,22 @@ export class WorkflowExecutorWorkspaceService {
       workflowRunId,
       workspaceId,
     });
+
+    // Only after the step is stored as pending, so the browser's refetch on
+    // this event is guaranteed to find the question.
+    if (
+      actionOutput.pendingEvent === true &&
+      (isWorkflowUserPromptAction(stepToExecute) ||
+        isWorkflowUserFormAction(stepToExecute))
+    ) {
+      await this.workflowUserPromptNotifierWorkspaceService.notifyPromptPending(
+        {
+          workspaceId,
+          workflowRun,
+          stepId,
+        },
+      );
+    }
 
     if (!shouldProcessNextSteps) {
       return;
